@@ -1,6 +1,6 @@
 # Picasso — Steering Memory
 
-> **Última atualização**: 2026-09-25
+> **Última atualização**: 2026-12-13
 > **Propósito**: Documentação viva do projeto Picasso. Cada seção descreve **como** um módulo ou aspecto do sistema funciona atualmente e **por quê**, referenciando o ADR que justifica o comportamento.
 >
 > Este documento é a **porta de entrada** para qualquer agente de IA ou desenvolvedor que precise entender a lógica do projeto sem ler código.
@@ -77,7 +77,7 @@ graph TD
 
 O portal SEEDUC possui CAPTCHA, impossibilitando login automático. O diretor faz login manualmente em uma janela Electron embutida. Após autenticação, os cookies de sessão são capturados e reutilizados pelos módulos de scraping.
 
-- **Comportamento atual (v0.0.10)**: Login é feito na Home Screen da aplicação. Sucesso exibe confirmação visual. Cookies ficam em memória durante o ciclo de vida da aplicação.
+- **Comportamento atual (v0.2.0)**: Login é feito na Home Screen da aplicação. Sucesso exibe confirmação visual. Cookies ficam em memória durante o ciclo de vida da aplicação.
 - **Evolução planejada**: Persistência criptografada de cookies via `safeStorage` do Electron (Pós-V1).
 - **Ref**: [ADR-002](ADR/ADR-ALPHA-BASELINE.md#adr-002), [ADR-020](ADR/ADR-ALPHA-BASELINE.md#adr-020)
 
@@ -174,19 +174,19 @@ Todo commit deve seguir o formato: `<type>(<scope>): <description>`
 
 ### 4.4 Movimentação de status
 
-O desenvolvedor/agente é responsável por atualizar o status da tarefa no GitHub Projects conforme progride no ciclo de vida (ver seção 6).
+O desenvolvedor/agente é responsável por atualizar autonomamente o status da tarefa e a fila `Agent Queue` no **Linear** (time `Picasso` / `PIC`, projeto `picasso-id-v1`) via MCP `linear_linear` (`save_issue` / `save_comment`) conforme o card progride no ciclo de vida (ver seção 6).
 
-### 4.5 Fluxo de Code Review Autônomo (Copilot / Agentes IA)
+### 4.5 Fluxo de Code Review Autônomo (Reviewer Agent + Copilot)
 
-Quando o agente submete uma Pull Request, um fluxo de revisão de código estático (ex: Copilot Code Review) é acionado. O agente **deve, de forma autônoma e sem limite pré-definido de iterações**, executar o seguinte loop de triagem até a resolução:
+Quando uma Pull Request é submetida, um fluxo de revisão estática (ex: Copilot Code Review) é acionado. O **`reviewer-agent`** (`queue:reviewer`) — atuando de forma autônoma e sem limite pré-definido de iterações — conduz o seguinte loop de triagem até a resolução:
 
-1. **Aguardar a Revisão**: Monitorar ativamente o fim do Code Review da CI (ex: usando timers ou checando `gh run list`).
-2. **Análise Crítica**: Ao término, extrair e avaliar os achados/comentários da PR recém-aberta.
+1. **Aguardar a Revisão**: Monitorar ativamente o fim do Code Review da CI (ex: checando runs/comentários da PR).
+2. **Análise Crítica**: Ao término, extrair e avaliar os achados/comentários da PR recém-aberta e do código em revisão.
 3. **Triagem e Ação**:
-   - **Correção mandatória**: Se apontar falhas reais (bugs lógicos, segurança, tratamento de erro), o agente deve **fechar a PR atual**, codar a correção, commitar, e abrir uma nova PR de versão incrementada (ex: `V2`, `V3`).
-   - **Overengineering / Escopo futuro**: Se a revisão sugerir arquiteturas complexas incompatíveis com o escopo atual (desktop/local) ou fora da tarefa, o agente não deve codar. Ele deve documentar formalmente na ADR vigente (seção de Riscos Aceitos ou Decisões Diferidas) ou gerar uma Issue/tarefa de backlog.
+   - **Correção mandatória**: Se apontar falhas reais (bugs lógicos, segurança, tratamento de erro), o revisor devolve o card para `queue:dev` (mantendo o status em `In Progress`); o dev fecha/atualiza a PR ou abre nova versão incrementada após codar a correção.
+   - **Overengineering / Escopo futuro**: Se a revisão sugerir arquiteturas complexas incompatíveis com o escopo atual (desktop/local) ou fora da tarefa, o agente não deve codar. Ele deve documentar formalmente no ADR vigente (seção de Riscos Aceitos ou Decisões Diferidas) e catalogar uma issue em `Backlog` no **Linear**.
 4. **Resumo Automático**: Refazer o ciclo recursivamente até a revisão não acusar problemas severos/médios válidos. Quando limpa, **reescrever o Body da PR final** consolidando o histórico da feature (e não apenas o diff da última iteração).
-5. **Handoff**: Apenas devolver o controle ao Humano quando o loop de aprovação da máquina estiver 100% verde ou com resíduos explicitamente catalogados como *Won't fix*.
+5. **Handoff**: Após aprovação e merge em `develop`, passar o bastão no Linear para `QA` + `queue:qa` (só devolvendo controle ao Humano nos checkpoints ou após validação final).
 
 ---
 
@@ -250,49 +250,62 @@ O `CHANGELOG.md` na raiz do repositório é atualizado automaticamente pelo `sem
 
 ## 6. Ciclo de Vida das Tarefas
 
-> **Ref**: [PIC-1](ADR/PIC-1.md) — Decisão D6
+> **Ref**: [PIC-1](ADR/PIC-1.md) — Decisão D6 (atualizado em 2026-12-13 para governança **Linear: Status + `Agent Queue`**)
 
-### 6.1 Fluxo de status
+### 6.1 Fluxo de Status e Filas (Status + `Agent Queue`)
+
+O Linear separa **Status (onde a entrega está no ciclo de produto)** do grupo exclusivo *single-select* **`Agent Queue` (qual agente está com o bastão)**. Checkpoints humanos (`Backlog` e `UAT`) não possuem label `queue:*`, impedindo atuação autônoma sem aval humano.
 
 ```mermaid
 flowchart LR
     subgraph Upstream
-        TR["To Refine"] --> IR["In Refinement"]
-        IR --> TRF["Tech Refinement"]
-        TRF --> BL["Backlog"]
+        BL["Backlog (Checkpoint Humano — sem queue:*)"] --> RF["Refining (queue:discovery → queue:tech-lead → queue:design)"]
+        RF --> TD["Todo (queue:dev / queue:design)"]
     end
 
     subgraph Downstream
-        BL --> IP["In Progress"]
-        IP --> QA["QA"]
-        QA --> UAT["UAT"]
-        UAT --> DN["Done"]
-        DN --> CP["Completed"]
+        TD --> IP["In Progress (queue:dev ↔ queue:reviewer)"]
+        IP --> QA["QA (queue:qa)"]
+        QA --> UAT["UAT (Checkpoint Humano — sem queue:*)"]
+        UAT --> DN["Done (Produção — queue:* limpa)"]
     end
 ```
 
-### 6.2 Definição de cada status
+### 6.2 Definição de Status e Filas
 
-| Status | Fase | O que acontece aqui | Entrada | Saída |
-|--------|------|---------------------|---------|-------|
-| **To Refine** | Upstream | Issue criada, aguardando refinamento de produto | Issue aberta com contexto mínimo | Objetivos e escopo definidos |
-| **In Refinement** | Upstream | Refinamento de produto: objetivos, critérios de aceite | Objetivos claros | Decisões de produto documentadas |
-| **Tech Refinement** | Upstream | Refinamento técnico: como será executado | Decisões de produto finalizadas | ADR criado com especificações técnicas |
-| **Backlog** | Transição | Tarefa refinada, pronta para execução (DOR) | ADR aprovado | Dev/agente inicia execução |
-| **In Progress** | Downstream | Implementação: branch criada, código sendo escrito | Branch `feature/PIC-####` criada | PR aberto para `develop` |
-| **QA** | Downstream | Testes do dev/QA, validações manuais | PR aberto, CI passando | PR merged em `develop`, draft release gerada |
-| **UAT** | Downstream | Testes de usuário final | PR merged em `release`, pre-release publicada | Usuário aprova |
-| **Done** | Downstream | Aprovado, aguardando release de produção | Aprovação do usuário | PR `release` → `master` merged |
-| **Completed** | Downstream | Release integrada à produção | Latest release publicada | — (estado terminal) |
+| Status (Board) | Categoria Linear | O que acontece aqui | Entrada | Saída |
+|---|---|---|---|---|
+| **Backlog** | *Backlog* | Demanda recém-criada ou aguardando priorização humana (**sem `queue:*`**) | Issue aberta no Linear | Humano move para `Refining` + `queue:discovery` |
+| **Refining** | *Backlog* | Refinamento de produto (Celestial/PM/Arq), ADR `docs/ADR/PIC-X.md`, plano de testes e spec UI | Priorizada pelo humano | ADR/plano aprovados pelo humano |
+| **Todo** | *Unstarted* | Tarefa refinada e pronta para execução (DoR OK) | Aval humano | Branch `feature/PIC-X` criada |
+| **In Progress** | *Started* | Implementação, PR para `develop` e loop de revisão (`queue:dev` ↔ `queue:reviewer`) | Início do dev | PR aprovada e mergeada em `develop` |
+| **QA** | *Started* | Validação em `develop` (draft release) conforme plano de testes (`queue:qa`) | Merge em `develop` | Aprovada no QA e promovida para `release` |
+| **UAT** | *Started* | Homologação na branch `release` (`-rc.N`) pela diretora/usuário (**sem `queue:*`**) | PR `develop` → `release` merged | Aprovação humana da homologação |
+| **Done** | *Completed* | Publicada em Produção (`master` / release `latest`, **sem `queue:*`**) | PR `release` → `master` merged | — (estado terminal) |
 
-### 6.3 Visualizações no GitHub Projects
+#### Filas da esteira (`Agent Queue` — *single-select* no Linear)
+
+| Label | Papel Responsável | Regra de Operação / Handoff |
+|---|---|---|
+| `queue:discovery` | **Celestial + PM + Arquiteto** | Orquestra perguntas de produto/arquitetura. **Regra Anti-Loop:** comentários do Celestial começam com `🤖 [Celestial` e aguardam novo comentário do usuário antes de reexecutar. |
+| `queue:tech-lead` | **Tech Lead** | Cria/atualiza o ADR `docs/ADR/PIC-X.md` e plano de testes, encaminhando para `Todo` + `queue:design` ou `queue:dev`. |
+| `queue:design` | **Product Designer** | Especifica UX/UI, estados visuais e templates HTML/PDF antes da implementação front-end. |
+| `queue:dev` | **Dev** | Implementa na branch `feature/PIC-X`, abre PR para `develop` e passa para `queue:reviewer`. |
+| `queue:reviewer` | **Code Reviewer** | Executa o loop autônomo de revisão + triagem do Copilot (seção 4.5); devolve para `queue:dev` ou aprova merge em `develop` → `QA` + `queue:qa`. |
+| `queue:qa` | **QA Engineer** | Valida plano de testes em `develop`; abre bugs se falhar (`queue:dev`) ou promove para `UAT` (limpando `queue:*`). |
+
+> **Pull System (Worker Dispatcher / Automação):** Quando operado por automação periódica (local ou GCP), o Dispatcher prioriza da etapa mais próxima de `Done` para o início: `queue:qa` → `queue:reviewer` → `queue:dev` → `queue:design` → `queue:tech-lead` → `queue:discovery` (elegível).
+
+### 6.3 Views no Linear
 
 | View | Status visíveis | Propósito |
-|------|----------------|-----------|
-| **Upstream** | To Refine → In Refinement → Tech Refinement → Backlog | Planejamento |
-| **Downstream** | Backlog → In Progress → QA → UAT → Done → Completed | Execução |
+|---|---|---|
+| **Upstream** | `Backlog`, `Refining`, `Todo` | Planejamento e Refinamento |
+| **Downstream** | `Todo`, `In Progress`, `QA`, `UAT`, `Done` | Execução, Homologação e Entrega |
 
-> **Pendência futura**: Definir tratamento para tarefas em "Completed" após um período (arquivamento ou view de histórico).
+### 6.4 Registro Histórico: `Done` vs `Completed` (GitHub Projects)
+
+No fluxo legado do **GitHub Projects** (definido originalmente no [PIC-1](ADR/PIC-1.md)), o Downstream possuía dois estágios finais distintos: **`Done`** (aprovado em UAT, aguardando publicação em produção) e **`Completed`** (já lançado na release `latest` da `master`). Na migração para o **Linear** (Beta `v0.2.0` rumo à `v1.0.0`), simplificamos o board concentrando a pré-produção em **`UAT`** e usando **`Done`** diretamente após a publicação em `master`. Caso no futuro o projeto acumule lotes aprovados aguardando janela de deploy ou liberação gradual, essa separação pode ser reintroduzida.
 
 ---
 
@@ -302,21 +315,18 @@ Visão unificada do ciclo completo de uma tarefa, do inception à produção:
 
 ```mermaid
 flowchart TD
-    A["Issue criada no GitHub Project"] -->|To Refine| B["Refinamento de produto"]
-    B -->|In Refinement| C["Definir objetivos, escopo, critérios de aceite"]
-    C -->|Tech Refinement| D["Criar ADR docs/ADR/PIC-####.md"]
-    D -->|Backlog| E["Criar branch feature/PIC-####"]
-    E -->|In Progress| F["Desenvolver seguindo ADR"]
-    F --> G["Abrir PR feature → develop"]
-    G -->|QA| H["CI valida + testes manuais"]
-    H --> I["Merge em develop → draft release"]
-    I --> J["Atualizar Steering Memory"]
-    J -->|UAT| K["PR develop → release"]
-    K --> L["Pre-release publicada"]
-    L --> M["Usuário testa"]
-    M -->|Done| N["PR release → master"]
-    N -->|Completed| O["Latest release publicada"]
-    O --> P["Merge-back automático → develop"]
+    A["Issue criada no Linear"] -->|Backlog| B["Triagem humana"]
+    B -->|Refining + queue:discovery| C["Celestial + PM + Arquiteto refinam escopo"]
+    C -->|Checkpoint Humano #1| D["Tech Lead: ADR docs/ADR/PIC-X.md + Plano de Testes (queue:tech-lead)"]
+    D -->|Todo + queue:dev / queue:design| E["Criar branch feature/PIC-X a partir de develop"]
+    E -->|In Progress + queue:dev| F["Desenvolver seguindo ADR"]
+    F --> G["Abrir PR feature → develop + queue:reviewer"]
+    G -->|Loop autônomo| H["Reviewer + triagem Copilot Code Review"]
+    H -->|Aprovado → Merge develop| I["Draft release gerada + Atualizar Steering Memory"]
+    I -->|QA + queue:qa| J["QA valida plano de testes"]
+    J -->|UAT sem queue:*| K["PR develop → release (Pre-release -rc.N)"]
+    K -->|Checkpoint Humano #2| L["Diretora/Usuário aprova homologação"]
+    L -->|PR release → master| M["Done (Latest release publicada + merge-back → develop)"]
 ```
 
 ---
@@ -330,19 +340,21 @@ flowchart TD
 | PIC-2 | Configurações Multi-escola | ✅ Aceito | [PIC-2.md](ADR/PIC-2.md) |
 | PIC-28| Mitigação de XSS e Validação | ✅ Aceito | [PIC-28.md](ADR/PIC-28.md) |
 | PIC-3 | Arquivamento de Dados (LGPD) | ✅ Aceito | [PIC-3.md](ADR/PIC-3.md) |
+| PIC-33 | Falha na automação ChatOps (`/aprovado`) | ✅ Aceito | [PIC-33.md](ADR/PIC-33.md) |
 | PIC-107| Restauração da Espera Reativa (Anti-Hang SSRS) | ✅ Aceito | [PIC-107.md](ADR/PIC-107.md) |
 | PIC-114| Visibilidade Condicional da Janela do Scraper | ✅ Aceito | [PIC-114.md](ADR/PIC-114.md) |
 
 ### Backlog de decisões futuras
 
-| Chave | Título | Status | Issue |
-|-------|--------|--------|-------|
-| PIC-33| Falha na automação ChatOps (/aprovado) | ✅ Aceito (Pendente de Dev) | [#33](https://github.com/normaii/picasso/issues/33) |
-| PIC-3 | Arquivamento de Dados (LGPD) | ✅ Aceito (Pendente de Dev) | [#8](https://github.com/normaii/picasso/issues/8) |
-| PIC-5 | Update Checker Passivo | 🔮 To Refine | [#10](https://github.com/normaii/picasso/issues/10) |
-| PIC-6 | Interface Amigável de Importação | 🔮 To Refine | [#11](https://github.com/normaii/picasso/issues/11) |
-| PIC-7 | Persistência Criptografada de Sessão | 🔮 To Refine | [#12](https://github.com/normaii/picasso/issues/12) |
-| PIC-8 | Painel de Versão e Canais de Atualização | 🔮 To Refine | [#13](https://github.com/normaii/picasso/issues/13) |
+> **Fonte da verdade:** O backlog vivo do projeto é gerenciado no **Linear** (time `Picasso` / `PIC`, projeto `picasso-id-v1`).
+
+| Chave Linear | Título | Status | Ref. GitHub |
+|---|---|---|---|
+| PIC-11 | Redesign do Layout das Carteirinhas (Orientação Paisagem V2) | 🔮 Backlog | [#9](https://github.com/normaii/picasso/issues/9) |
+| PIC-12 | Update Checker Passivo — Notificação de nova versão | 🔮 Backlog | [#10](https://github.com/normaii/picasso/issues/10) |
+| PIC-13 | Interface Amigável de Importação — Barra de progresso | 🔮 Backlog | [#11](https://github.com/normaii/picasso/issues/11) |
+| PIC-14 | Persistência Criptografada de Sessão e Renovação Transparente | 🔮 Backlog | [#12](https://github.com/normaii/picasso/issues/12) |
+| PIC-15 | Painel de Versão e Canais de Atualização na Tela de Configurações | 🔮 Backlog | [#13](https://github.com/normaii/picasso/issues/13) |
 
 ### Histórico Alpha (Congelado)
 
@@ -354,6 +366,7 @@ Todas as decisões da fase Alpha (ADR-001 a ADR-020) estão documentadas no [ADR
 
 | Data | Alteração |
 |------|-----------|
+| 2026-12-13 | PIC-28: Governança oficializada para **Linear** (`Picasso` / `PIC`, Views `Upstream`/`Downstream`) com modelo híbrido **Status + `Agent Queue`**, papéis de Celestial/Reviewer, checkpoints humanos em `Backlog`/`UAT` e registro histórico de `Done` vs `Completed`. |
 | 2026-10-06 | PIC-114: Visibilidade da BrowserWindow do Scraper e DevTools tornada condicional ao ambiente de desenvolvimento (`process.env.NODE_ENV === 'development'`). Em produção, a janela opera 100% invisível (`show: false`). |
 | 2026-09-29 | PIC-107: Resolvido travamento silencioso (hang) causado por Full Postback do SSRS ao clicar em "View Report", que gerava Promessas órfãs. A injeção de \`Promise\` no Chromium foi totalmente substituída por um polling reativo puro rodando isolado no Node.js. |
 | 2026-09-25 | PIC-13 Finalizado: ADR atualizado com a arquitetura completa de Reatividade e mitigação de Stale Data nos Dropdowns. Seção 3.2 atualizada. |
