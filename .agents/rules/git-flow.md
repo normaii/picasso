@@ -16,8 +16,9 @@
 - Exemplo válido: `feat(PIC-2): parametrizacao do nome da escola`.
 
 ## 3. Pull Requests
-- Toda PR criada via terminal (ex: `gh pr create`) deve incluir explicitamente a base correta (`--base develop`). O GitHub assume `master` como padrão, mas nossa CI barrará a PR se isso acontecer.
-- Enriqueça a descrição da PR detalhando as alterações e citando a Issue relacionada.
+- **PRs de desenvolvimento** (`feature/*` ou `hotfix/*` → `develop`) criadas via terminal (ex: `gh pr create`) devem incluir explicitamente `--base develop`, pois o GitHub assume `master` como padrão e a CI barrará a PR.
+- **PRs de promoção** devem usar explicitamente a base do estágio de destino: `develop` → `--base release` (UAT), `release` → `--base master` (produção), e `hotfix/*` conforme o ambiente alvo (`--base release` ou `--base master`, além do retorno para `develop`).
+- Enriqueça a descrição da PR detalhando as alterações e citando a Issue relacionada no Linear (`PIC-<numero>`).
 
 ## 4. Documentação Pública (README)
 - SEMPRE revise o `README.md` após concluir uma implementação.
@@ -29,8 +30,8 @@ A gestão de demandas do projeto opera no **Linear** (Workspace `xDFac`, Time `P
 
 ### 5.1 Status (Colunas do Board)
 - **Backlog**: Tarefa recém-criada ou aguardando priorização humana (**checkpoint humano** — sem label `queue:*`).
-- **Refining**: Refinamento de produto, arquitetura e criação do ADR (`docs/ADR/PIC-X.md`) + plano de testes (`queue:discovery` [Celestial + PM/Arq com regra anti-loop `🤖 [Celestial`] → `queue:tech-lead` → `queue:design`).
-- **Todo**: Refinada e aprovada pelo usuário humano (DoR OK), pronta para puxar (`queue:dev` ou `queue:design`).
+- **Refining**: Refinamento de produto, arquitetura e criação do ADR (`docs/ADR/ADR-PIC-<N>-<slug>.md`) + plano de testes (`queue:discovery` [Celestial + PM/Arq com regra anti-loop `🤖 [Celestial`] → `queue:tech-lead` → `queue:design`). Os arquivos legados `docs/ADR/PIC-*.md` (era GitHub Projects) são congelados/somente leitura e nunca devem ser sobrescritos por novas chaves do Linear.
+- **Todo**: Escopo, ADR e plano de testes aprovados pelo usuário humano (**Checkpoint Humano #1 — DoR OK**), pronta para puxar (`queue:dev` ou `queue:design`).
 - **In Progress**: Execução ativa na branch `feature/PIC-<N>-...` e loop de revisão (`queue:dev` ↔ `queue:reviewer`, incluindo triagem autônoma do Copilot Code Review na PR). **NOTA**: A tarefa permanece em `In Progress` durante PR aberta e rodadas de ajuste.
 - **QA**: **SOMENTE** após a PR ser mergeada na branch `develop` (draft release), em validação do plano de testes (`queue:qa`).
 - **UAT**: Promovida para a branch `release` (`-rc.N`), aguardando homologação humana da diretora/usuário (**checkpoint humano** — **sem** label `queue:*`).

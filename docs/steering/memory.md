@@ -162,7 +162,7 @@ Todo commit deve seguir o formato: `<type>(<scope>): <description>`
 
 ### 4.2 Documentação obrigatória por tarefa
 
-1. **Antes de codar**: Criar ou atualizar o ADR `docs/ADR/PIC-####.md` com contexto, decisão e especificações técnicas
+1. **Antes de codar**: Criar ou atualizar o ADR em **`docs/ADR/ADR-PIC-<N>-<slug>.md`** (onde `<N>` é a chave numérica da issue no Linear) com contexto, decisão e especificações técnicas. *(Os arquivos legados `docs/ADR/PIC-*.md` da era GitHub Projects são congelados/somente leitura para evitar colisão de chaves — ex.: Linear `PIC-13` vs legado `docs/ADR/PIC-13.md`, Linear `PIC-28` vs legado `docs/ADR/PIC-28.md`.)*
 2. **Após merge em develop**: Atualizar `docs/steering/memory.md` com as mudanças aplicadas
 3. **Lack of specification**: Se um agente IA não encontra informação neste Steering Memory, trata-se de uma lacuna de especificação. O agente deve criar a especificação no ADR vigente e incluí-la aqui
 
@@ -276,8 +276,8 @@ flowchart LR
 | Status (Board) | Categoria Linear | O que acontece aqui | Entrada | Saída |
 |---|---|---|---|---|
 | **Backlog** | *Backlog* | Demanda recém-criada ou aguardando priorização humana (**sem `queue:*`**) | Issue aberta no Linear | Humano move para `Refining` + `queue:discovery` |
-| **Refining** | *Backlog* | Refinamento de produto (Celestial/PM/Arq), ADR `docs/ADR/PIC-X.md`, plano de testes e spec UI | Priorizada pelo humano | ADR/plano aprovados pelo humano |
-| **Todo** | *Unstarted* | Tarefa refinada e pronta para execução (DoR OK) | Aval humano | Branch `feature/PIC-X` criada |
+| **Refining** | *Backlog* | Refinamento de produto (Celestial/PM/Arq), ADR `docs/ADR/ADR-PIC-<N>-<slug>.md`, plano de testes e spec UI | Priorizada pelo humano | Escopo, ADR e plano aprovados pelo humano (DoR OK) |
+| **Todo** | *Unstarted* | Tarefa refinada e aprovada pelo humano, pronta para execução (DoR OK) | Aprovação humana do ADR e plano | Branch `feature/PIC-<N>-<slug>` criada |
 | **In Progress** | *Started* | Implementação, PR para `develop` e loop de revisão (`queue:dev` ↔ `queue:reviewer`) | Início do dev | PR aprovada e mergeada em `develop` |
 | **QA** | *Started* | Validação em `develop` (draft release) conforme plano de testes (`queue:qa`) | Merge em `develop` | Aprovada no QA e promovida para `release` |
 | **UAT** | *Started* | Homologação na branch `release` (`-rc.N`) pela diretora/usuário (**sem `queue:*`**) | PR `develop` → `release` merged | Aprovação humana da homologação |
@@ -288,7 +288,7 @@ flowchart LR
 | Label | Papel Responsável | Regra de Operação / Handoff |
 |---|---|---|
 | `queue:discovery` | **Celestial + PM + Arquiteto** | Orquestra perguntas de produto/arquitetura. **Regra Anti-Loop:** comentários do Celestial começam com `🤖 [Celestial` e aguardam novo comentário do usuário antes de reexecutar. |
-| `queue:tech-lead` | **Tech Lead** | Cria/atualiza o ADR `docs/ADR/PIC-X.md` e plano de testes, encaminhando para `Todo` + `queue:design` ou `queue:dev`. |
+| `queue:tech-lead` | **Tech Lead** | Cria/atualiza o ADR `docs/ADR/ADR-PIC-<N>-<slug>.md` e o plano de testes em `Refining` e submete ao **Checkpoint Humano #1**; **somente após aprovação humana do ADR e do plano (DoR OK)** encaminha para `Todo` + `queue:design` ou `queue:dev`. |
 | `queue:design` | **Product Designer** | Especifica UX/UI, estados visuais e templates HTML/PDF antes da implementação front-end. |
 | `queue:dev` | **Dev** | Implementa na branch `feature/PIC-X`, abre PR para `develop` e passa para `queue:reviewer`. |
 | `queue:reviewer` | **Code Reviewer** | Executa o loop autônomo de revisão + triagem do Copilot (seção 4.5); devolve para `queue:dev` ou aprova merge em `develop` → `QA` + `queue:qa`. |
@@ -317,21 +317,24 @@ Visão unificada do ciclo completo de uma tarefa, do inception à produção:
 flowchart TD
     A["Issue criada no Linear"] -->|Backlog| B["Triagem humana"]
     B -->|Refining + queue:discovery| C["Celestial + PM + Arquiteto refinam escopo"]
-    C -->|Checkpoint Humano #1| D["Tech Lead: ADR docs/ADR/PIC-X.md + Plano de Testes (queue:tech-lead)"]
-    D -->|Todo + queue:dev / queue:design| E["Criar branch feature/PIC-X a partir de develop"]
-    E -->|In Progress + queue:dev| F["Desenvolver seguindo ADR"]
-    F --> G["Abrir PR feature → develop + queue:reviewer"]
-    G -->|Loop autônomo| H["Reviewer + triagem Copilot Code Review"]
-    H -->|Aprovado → Merge develop| I["Draft release gerada + Atualizar Steering Memory"]
-    I -->|QA + queue:qa| J["QA valida plano de testes"]
-    J -->|UAT sem queue:*| K["PR develop → release (Pre-release -rc.N)"]
-    K -->|Checkpoint Humano #2| L["Diretora/Usuário aprova homologação"]
-    L -->|PR release → master| M["Done (Latest release publicada + merge-back → develop)"]
+    C -->|Refining + queue:tech-lead| D["Tech Lead: ADR docs/ADR/ADR-PIC-N-slug.md + Plano de Testes"]
+    D -->|Checkpoint Humano #1: ADR e plano aprovados — DoR OK| E["Todo + queue:dev / queue:design"]
+    E --> F["Criar branch feature/PIC-N-slug a partir de develop"]
+    F -->|In Progress + queue:dev| G["Desenvolver seguindo ADR"]
+    G --> H["Abrir PR feature → develop + queue:reviewer"]
+    H -->|Loop autônomo| I["Reviewer + triagem Copilot Code Review"]
+    I -->|Aprovado → Merge develop| J["Draft release gerada + Atualizar Steering Memory"]
+    J -->|QA + queue:qa| K["QA valida plano de testes"]
+    K -->|UAT sem queue:*| L["PR develop → release (Pre-release -rc.N)"]
+    L -->|Checkpoint Humano #2| M["Diretora/Usuário aprova homologação"]
+    M -->|PR release → master| N["Done (Latest release publicada + merge-back → develop)"]
 ```
 
 ---
 
 ## 8. Registro de Decisões Ativas
+
+> **Nota de nomenclatura:** Os arquivos `PIC-*.md` listados abaixo são **ADRs legados da era GitHub Projects (congelados)**. Novos ADRs vinculados a issues do Linear seguem obrigatoriamente o padrão `docs/ADR/ADR-PIC-<N>-<slug>.md`.
 
 | Chave | Título | Status | ADR |
 |-------|--------|--------|-----|
@@ -366,7 +369,7 @@ Todas as decisões da fase Alpha (ADR-001 a ADR-020) estão documentadas no [ADR
 
 | Data | Alteração |
 |------|-----------|
-| 2026-12-13 | PIC-28: Governança oficializada para **Linear** (`Picasso` / `PIC`, Views `Upstream`/`Downstream`) com modelo híbrido **Status + `Agent Queue`**, papéis de Celestial/Reviewer, checkpoints humanos em `Backlog`/`UAT` e registro histórico de `Done` vs `Completed`. |
+| 2026-12-13 | PIC-28: Governança oficializada para **Linear** (`Picasso` / `PIC`, Views `Upstream`/`Downstream`) com modelo híbrido **Status + `Agent Queue`**, papéis de Celestial/Reviewer, checkpoints humanos em `Backlog`/`UAT`, padrão sem colisão para novos ADRs (`docs/ADR/ADR-PIC-<N>-<slug>.md`) e registro histórico de `Done` vs `Completed`. |
 | 2026-10-06 | PIC-114: Visibilidade da BrowserWindow do Scraper e DevTools tornada condicional ao ambiente de desenvolvimento (`process.env.NODE_ENV === 'development'`). Em produção, a janela opera 100% invisível (`show: false`). |
 | 2026-09-29 | PIC-107: Resolvido travamento silencioso (hang) causado por Full Postback do SSRS ao clicar em "View Report", que gerava Promessas órfãs. A injeção de \`Promise\` no Chromium foi totalmente substituída por um polling reativo puro rodando isolado no Node.js. |
 | 2026-09-25 | PIC-13 Finalizado: ADR atualizado com a arquitetura completa de Reatividade e mitigação de Stale Data nos Dropdowns. Seção 3.2 atualizada. |
