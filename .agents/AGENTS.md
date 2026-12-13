@@ -41,16 +41,17 @@ flowchart LR
 * **`queue:design` (`Todo`):** Product Designer especifica layout, UX para diretores, acessibilidade/foco e templates HTML/CSS antes do dev.
 * **`queue:dev` (`Todo` → `In Progress`):** Dev implementa em branch `feature/PIC-<N>-<slug>`, revisa `README.md`, abre PR para `develop` e passa para `queue:reviewer`.
 * **`queue:reviewer` (`In Progress`):** Code Reviewer executa inspeção estática local; reprova (`queue:dev`) ou aprova e passa para `queue:pr-review`.
-* **`queue:pr-review` (`In Progress`):** Gate assíncrono na PR aberta: checa CI e Copilot Code Review no GitHub via API; se pendentes, sai rápido sem gastar LLM; se houver falha/achado válido → `queue:dev`; se *overengineering* → ADR + issue em `Backlog` + resolve thread; se tudo verde → sinaliza pronto para merge em `develop` (`QA` + `queue:qa`).
-* **`queue:qa` (`QA`):** Executado após merge em `develop`; valida plano de testes e DoD; se falhar → `queue:dev` (ou abre `Bug`); se passar → atualiza `docs/steering/memory.md` (se pendente) e promove/move para **`UAT`** (limpando `queue:*` no **Checkpoint Humano #2**).
+* **`queue:pr-review` (`In Progress`):** Gate assíncrono na PR aberta: checa o `head.sha` atual da PR na API do GitHub. Se já mergeada em `develop` → move para `QA` + `queue:qa`; se CI ou revisão do Copilot para o **SHA atual** estiverem ausentes/em execução, ou se já existir aprovação registrada para o SHA atual aguardando merge → pula esta issue sem bloquear as demais filas; se houver falha/achado válido → `queue:dev`; se *overengineering* → ADR + issue em `Backlog` + resolve/responde thread; se CI verde + revisão do Copilot concluída no SHA atual sem pendências → registra `✅ [PR Gate Approved (<short-sha>)]` aguardando merge em `develop`.
+* **`queue:qa` (`QA`):** Executado após merge em `develop`; valida plano de testes e DoD; se falhar → `In Progress` + `queue:dev` (ou abre `Bug`); se passar → registra `🟢 [QA Passed]` removendo `queue:qa`, e move para **`UAT`** (limpando `queue:*` no **Checkpoint Humano #2**) **somente após confirmar o merge efetivo da PR `develop` → `release`**.
 
 ### 3.3 Protocolo do Worker Dispatcher (`Picasso Pipeline Dispatcher`)
 1. **Fast-Check no Linear (Economia de Tokens):** Chamar `linear_linear` → `list_issues` (`team: "PIC"`) filtrando issues com `queue:qa`, `queue:pr-review`, `queue:reviewer`, `queue:dev`, `queue:design`, `queue:tech-lead` ou `queue:discovery`.
-2. **Regras Anti-Loop:**
-   * `queue:discovery`: elegível apenas se não tiver comentários (`list_comments`) ou se o comentário mais recente **não** começar com `🤖 [Celestial`.
-   * `queue:tech-lead`: elegível apenas se o último comentário **não** começar com `🤖 [Tech Lead` (evita reprocessamento enquanto aguarda o **Checkpoint Humano #1**).
-   * `queue:pr-review`: consultar apenas o estado dos checks/reviews da PR anexada na API do GitHub; se CI ou Copilot Review ainda estiverem em execução, encerrar rapidamente sem leitura de código nem chamadas LLM extras.
-3. **Saída Rápida:** Se não houver nenhuma issue elegível, encerrar imediatamente em 1 linha sem ler arquivos do repositório.
+2. **Regras Anti-Loop & Não-Bloqueio:**
+   * `queue:discovery` e `queue:tech-lead`: elegível apenas na **primeira execução** (sem comentário anterior com prefixo `🤖 [Celestial` / `🤖 [Tech Lead`) **ou** quando houver um **comentário humano** (sem prefixos automáticos `🤖`, `✅`, `❌`, `🟢`, `🔴`, `🎨`, `🚀`) **posterior** ao último comentário do agente. Comentários de bots/integrações sem resposta humana posterior não reabrem o loop.
+   * `queue:pr-review`: consultar apenas o estado da PR anexada na API do GitHub para o **HEAD SHA atual** (`head.sha`):
+     * Se a PR já foi **mergeada em `develop`** → mover imediatamente para `QA` + `queue:qa`.
+     * Se CI ou revisão do Copilot (`copilot-pull-request-reviewer[bot]`) para o **SHA atual** ainda estiverem ausentes/em execução, **ou** se já existir comentário `✅ [PR Gate Approved (<short-sha>)]` para o SHA atual aguardando merge humano → tratar a issue como **temporariamente inelegível** neste pulso (sem repetir comentário) e **continuar avaliando a próxima issue elegível** das demais filas.
+3. **Saída Rápida:** Se **nenhuma** issue de nenhuma fila for elegível neste pulso, encerrar imediatamente em 1 linha sem ler arquivos do repositório.
 4. **Pull System (1 issue por ciclo, do fim para o começo):**
    * `1º queue:qa` → `.agents/skills/qa-agent/SKILL.md`
    * `2º queue:pr-review` → `.agents/skills/reviewer-agent/SKILL.md`
