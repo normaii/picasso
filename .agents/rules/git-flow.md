@@ -6,7 +6,7 @@
 - **NUNCA** faça commits diretamente nas branches `master`, `release` ou `develop`.
 - **SEMPRE** crie uma branch a partir da `develop` para trabalhar em uma issue.
 - O formato do nome da branch deve ser: `feature/PIC-<numero>-<descricao-curta>` (ou `hotfix/PIC-<numero>-<descricao-curta>` para correções críticas), onde `PIC-<numero>` referencia a issue correspondente no **Linear** (time `Picasso` / `PIC`).
-- Ao criar um Pull Request de desenvolvimento, a branch de destino (base) **DEVE SER OBRIGATORIAMENTE** a `develop`. PRs de promoção seguem exclusivamente os fluxos `develop` → `release` (homologação UAT) e `release` → `master` (produção).
+- Ao criar um Pull Request de desenvolvimento, a branch de destino (base) **DEVE SER OBRIGATORIAMENTE** a `develop`. PRs de promoção seguem os fluxos `develop` → `release` (homologação UAT) e `release` → `master` (produção), com exceção de `hotfix/*`, que pode ter como destino `release` ou `master` conforme o ambiente alvo, além do retorno para `develop`.
 
 ## 2. Conventional Commits (Obrigatório)
 - Todos os commits devem seguir a especificação de Conventional Commits.
