@@ -176,17 +176,15 @@ Todo commit deve seguir o formato: `<type>(<scope>): <description>`
 
 O desenvolvedor/agente é responsável por atualizar autonomamente o status da tarefa e a fila `Agent Queue` no **Linear** (time `Picasso` / `PIC`, projeto `picasso-id-v1`) via MCP `linear_linear` (`save_issue` / `save_comment`) conforme o card progride no ciclo de vida (ver seção 6).
 
-### 4.5 Fluxo de Code Review Autônomo (Reviewer Agent + Copilot)
+### 4.5 Fluxo de Code Review Autônomo (`queue:reviewer` → `queue:pr-review`)
 
-Quando uma Pull Request é submetida, um fluxo de revisão estática (ex: Copilot Code Review) é acionado. O **`reviewer-agent`** (`queue:reviewer`) — atuando de forma autônoma e sem limite pré-definido de iterações — conduz o seguinte loop de triagem até a resolução:
+Quando uma Pull Request é submetida para `develop`, o **`reviewer-agent`** atua em duas etapas dentro de `In Progress`:
 
-1. **Aguardar a Revisão**: Monitorar ativamente o fim do Code Review da CI (ex: checando runs/comentários da PR).
-2. **Análise Crítica**: Ao término, extrair e avaliar os achados/comentários da PR recém-aberta e do código em revisão.
-3. **Triagem e Ação**:
-   - **Correção mandatória**: Se apontar falhas reais (bugs lógicos, segurança, tratamento de erro), o revisor devolve o card para `queue:dev` (mantendo o status em `In Progress`); o dev fecha/atualiza a PR ou abre nova versão incrementada após codar a correção.
-   - **Overengineering / Escopo futuro**: Se a revisão sugerir arquiteturas complexas incompatíveis com o escopo atual (desktop/local) ou fora da tarefa, o agente não deve codar. Ele deve documentar formalmente no ADR vigente (seção de Riscos Aceitos ou Decisões Diferidas) e catalogar uma issue em `Backlog` no **Linear**.
-4. **Resumo Automático**: Refazer o ciclo recursivamente até a revisão não acusar problemas severos/médios válidos. Quando limpa, **reescrever o Body da PR final** consolidando o histórico da feature (e não apenas o diff da última iteração).
-5. **Handoff**: Após aprovação e merge em `develop`, passar o bastão no Linear para `QA` + `queue:qa` (só devolvendo controle ao Humano nos checkpoints ou após validação final).
+1. **Revisão Estática Local (`queue:reviewer`):** Valida `git diff`, aderência ao ADR (`docs/ADR/ADR-PIC-<N>-<slug>.md`), segurança/XSS/locks, Conventional Commits e GitFlow. Se reprovar, devolve para `queue:dev`; se aprovar, passa para `queue:pr-review`.
+2. **Gate Assíncrono de PR (`queue:pr-review`):** Consulta na API do GitHub o estado da PR aberta para o **HEAD SHA atual** (`head.sha`). Se já mergeada em `develop`, move para `QA` + `queue:qa`. Se CI ou revisão do Copilot para o SHA atual estiverem ausentes/em execução (ou se já houver `✅ [PR Gate Approved (<short-sha>)]` aguardando merge humano), pula a issue sem bloquear as demais filas:
+   - **Correção mandatória**: Se a CI falhar ou o Copilot apontar falhas reais (bugs lógicos, segurança, contradições), registra a triagem no Linear e devolve o card para `queue:dev` (mantendo `In Progress`).
+   - **Overengineering / Escopo futuro**: Se a revisão sugerir arquiteturas complexas incompatíveis com o escopo atual (desktop/local) ou fora da tarefa, documenta no ADR vigente (Riscos Aceitos / Decisões Diferidas), abre uma issue em `Backlog` no **Linear** e responde na thread da PR.
+3. **Resumo & Handoff:** Com CI verde e revisão concluída do Copilot para o SHA atual sem achados abertos, registra `✅ [PR Gate Approved (<short-sha>)]` no Linear aguardando merge em `develop`; após o merge efetivo, o card avança para `QA` + `queue:qa`.
 
 ---
 
@@ -264,7 +262,7 @@ flowchart LR
     end
 
     subgraph Downstream
-        TD --> IP["In Progress (queue:dev ↔ queue:reviewer)"]
+        TD --> IP["In Progress (queue:dev ↔ queue:reviewer → queue:pr-review)"]
         IP --> QA["QA (queue:qa)"]
         QA --> UAT["UAT (Checkpoint Humano — sem queue:*)"]
         UAT --> DN["Done (Produção — queue:* limpa)"]
@@ -278,7 +276,7 @@ flowchart LR
 | **Backlog** | *Backlog* | Demanda recém-criada ou aguardando priorização humana (**sem `queue:*`**) | Issue aberta no Linear | Humano move para `Refining` + `queue:discovery` |
 | **Refining** | *Backlog* | Refinamento de produto (Celestial/PM/Arq), ADR `docs/ADR/ADR-PIC-<N>-<slug>.md`, plano de testes e spec UI | Priorizada pelo humano | Escopo, ADR e plano aprovados pelo humano (DoR OK) |
 | **Todo** | *Unstarted* | Tarefa refinada e aprovada pelo humano, pronta para execução (DoR OK) | Aprovação humana do ADR e plano | Branch `feature/PIC-<N>-<slug>` criada |
-| **In Progress** | *Started* | Implementação, PR para `develop` e loop de revisão (`queue:dev` ↔ `queue:reviewer`) | Início do dev | PR aprovada e mergeada em `develop` |
+| **In Progress** | *Started* | Implementação, PR para `develop`, revisão estática (`queue:dev` ↔ `queue:reviewer`) e gate assíncrono CI/Copilot (`queue:pr-review`) | Início do dev | PR aprovada e mergeada em `develop` |
 | **QA** | *Started* | Validação em `develop` (draft release) conforme plano de testes (`queue:qa`) | Merge em `develop` | Aprovada no QA e promovida para `release` |
 | **UAT** | *Started* | Homologação na branch `release` (`-rc.N`) pela diretora/usuário (**sem `queue:*`**) | PR `develop` → `release` merged | Aprovação humana da homologação |
 | **Done** | *Completed* | Publicada em Produção (`master` / release `latest`, **sem `queue:*`**) | PR `release` → `master` merged | — (estado terminal) |
@@ -287,14 +285,15 @@ flowchart LR
 
 | Label | Papel Responsável | Regra de Operação / Handoff |
 |---|---|---|
-| `queue:discovery` | **Celestial + PM + Arquiteto** | Orquestra perguntas de produto/arquitetura. **Regra Anti-Loop:** comentários do Celestial começam com `🤖 [Celestial` e aguardam novo comentário do usuário antes de reexecutar. |
-| `queue:tech-lead` | **Tech Lead** | Cria/atualiza o ADR `docs/ADR/ADR-PIC-<N>-<slug>.md` e o plano de testes em `Refining` e submete ao **Checkpoint Humano #1**; **somente após aprovação humana do ADR e do plano (DoR OK)** encaminha para `Todo` + `queue:design` ou `queue:dev`. |
+| `queue:discovery` | **Celestial + PM + Arquiteto** | Orquestra perguntas de produto/arquitetura. **Regra Anti-Loop:** comentários do Celestial começam com `🤖 [Celestial`; após postar, exige novo **comentário humano** posterior antes de reexecutar. |
+| `queue:tech-lead` | **Tech Lead** | Cria/atualiza o ADR `docs/ADR/ADR-PIC-<N>-<slug>.md` e o plano de testes em `Refining` e submete ao **Checkpoint Humano #1** (**Regra Anti-Loop:** comentários começam com `🤖 [Tech Lead`, exigindo novo **comentário humano** posterior); **somente após aprovação humana do ADR e do plano (DoR OK)** encaminha para `Todo` + `queue:design` ou `queue:dev`. |
 | `queue:design` | **Product Designer** | Especifica UX/UI, estados visuais e templates HTML/PDF antes da implementação front-end. |
 | `queue:dev` | **Dev** | Implementa na branch `feature/PIC-X`, abre PR para `develop` e passa para `queue:reviewer`. |
-| `queue:reviewer` | **Code Reviewer** | Executa o loop autônomo de revisão + triagem do Copilot (seção 4.5); devolve para `queue:dev` ou aprova merge em `develop` → `QA` + `queue:qa`. |
-| `queue:qa` | **QA Engineer** | Valida plano de testes em `develop`; abre bugs se falhar (`queue:dev`) ou promove para `UAT` (limpando `queue:*`). |
+| `queue:reviewer` | **Code Reviewer** | Executa inspeção estática local; devolve para `queue:dev` ou aprova passando para `queue:pr-review`. |
+| `queue:pr-review` | **Code Reviewer (PR Gate)** | Verifica assincronamente na PR a CI e revisão do Copilot para o **HEAD SHA atual** (se pendentes ou já aprovado no SHA atual aguardando merge, pula sem bloquear outras filas); devolve falhas para `queue:dev`, arquiva *overengineering* no ADR/Backlog, registra `✅ [PR Gate Approved (<short-sha>)]` ou move para `QA` + `queue:qa` após o merge efetivo. |
+| `queue:qa` | **QA Engineer** | Valida plano de testes em `develop`; devolve para `In Progress` + `queue:dev` (ou abre `Bug`) se falhar; se passar, remove `queue:qa` e promove para `UAT` somente após o merge efetivo da PR `develop` → `release`. |
 
-> **Pull System (Worker Dispatcher / Automação):** Quando operado por automação periódica (local ou GCP), o Dispatcher prioriza da etapa mais próxima de `Done` para o início: `queue:qa` → `queue:reviewer` → `queue:dev` → `queue:design` → `queue:tech-lead` → `queue:discovery` (elegível).
+> **Pull System (Worker Dispatcher / Automação):** Quando operado por automação periódica (local ou GCP), o Dispatcher prioriza da etapa mais próxima de `Done` para o início: `queue:qa` → `queue:pr-review` → `queue:reviewer` → `queue:dev` → `queue:design` → `queue:tech-lead` → `queue:discovery` (elegível). Ver `.agents/AGENTS.md`.
 
 ### 6.3 Views no Linear
 
@@ -322,7 +321,7 @@ flowchart TD
     E --> F["Criar branch feature/PIC-N-slug a partir de develop"]
     F -->|In Progress + queue:dev| G["Desenvolver seguindo ADR"]
     G --> H["Abrir PR feature → develop + queue:reviewer"]
-    H -->|Loop autônomo| I["Reviewer + triagem Copilot Code Review"]
+    H -->|"Revisão local + Gate assíncrono (queue:pr-review)"| I["CI + Triagem Copilot Code Review"]
     I -->|Aprovado → Merge develop| J["Draft release gerada + Atualizar Steering Memory"]
     J -->|QA + queue:qa| K["QA valida plano de testes"]
     K -->|UAT sem queue:*| L["PR develop → release (Pre-release -rc.N)"]
@@ -369,6 +368,7 @@ Todas as decisões da fase Alpha (ADR-001 a ADR-020) estão documentadas no [ADR
 
 | Data | Alteração |
 |------|-----------|
+| 2026-12-13 | PIC-29: Implantada esteira de agentes em `.agents/AGENTS.md` + 8 skills em `.agents/skills/` e adicionada a fila assíncrona `queue:pr-review` para verificação de CI + Copilot Code Review nas PRs (com anti-loop em `queue:discovery` e `queue:tech-lead`). |
 | 2026-12-13 | PIC-28: Governança oficializada para **Linear** (`Picasso` / `PIC`, Views `Upstream`/`Downstream`) com modelo híbrido **Status + `Agent Queue`**, papéis de Celestial/Reviewer, checkpoints humanos em `Backlog`/`UAT`, padrão sem colisão para novos ADRs (`docs/ADR/ADR-PIC-<N>-<slug>.md`) e registro histórico de `Done` vs `Completed`. |
 | 2026-10-06 | PIC-114: Visibilidade da BrowserWindow do Scraper e DevTools tornada condicional ao ambiente de desenvolvimento (`process.env.NODE_ENV === 'development'`). Em produção, a janela opera 100% invisível (`show: false`). |
 | 2026-09-29 | PIC-107: Resolvido travamento silencioso (hang) causado por Full Postback do SSRS ao clicar em "View Report", que gerava Promessas órfãs. A injeção de \`Promise\` no Chromium foi totalmente substituída por um polling reativo puro rodando isolado no Node.js. |

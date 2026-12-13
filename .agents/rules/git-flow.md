@@ -32,7 +32,7 @@ A gestão de demandas do projeto opera no **Linear** (Workspace `xDFac`, Time `P
 - **Backlog**: Tarefa recém-criada ou aguardando priorização humana (**checkpoint humano** — sem label `queue:*`).
 - **Refining**: Refinamento de produto, arquitetura e criação do ADR (`docs/ADR/ADR-PIC-<N>-<slug>.md`) + plano de testes (`queue:discovery` [Celestial + PM/Arq com regra anti-loop `🤖 [Celestial`] → `queue:tech-lead` → `queue:design`). Os arquivos legados `docs/ADR/PIC-*.md` (era GitHub Projects) são congelados/somente leitura e nunca devem ser sobrescritos por novas chaves do Linear.
 - **Todo**: Escopo, ADR e plano de testes aprovados pelo usuário humano (**Checkpoint Humano #1 — DoR OK**), pronta para puxar (`queue:dev` ou `queue:design`).
-- **In Progress**: Execução ativa na branch `feature/PIC-<N>-...` e loop de revisão (`queue:dev` ↔ `queue:reviewer`, incluindo triagem autônoma do Copilot Code Review na PR). **NOTA**: A tarefa permanece em `In Progress` durante PR aberta e rodadas de ajuste.
+- **In Progress**: Execução ativa na branch `feature/PIC-<N>-...` e loop de revisão (`queue:dev` ↔ `queue:reviewer` → `queue:pr-review`, gate assíncrono de CI + triagem do Copilot Code Review na PR). **NOTA**: A tarefa permanece em `In Progress` durante PR aberta e rodadas de ajuste.
 - **QA**: **SOMENTE** após a PR ser mergeada na branch `develop` (draft release), em validação do plano de testes (`queue:qa`).
 - **UAT**: Promovida para a branch `release` (`-rc.N`), aguardando homologação humana da diretora/usuário (**checkpoint humano** — **sem** label `queue:*`).
 - **Done**: Aprovada e publicada em produção (`master`, release `latest`) — limpar `Agent Queue`.
@@ -41,6 +41,6 @@ A gestão de demandas do projeto opera no **Linear** (Workspace `xDFac`, Time `P
 Os agentes têm autonomia e responsabilidade para atualizar `state`, trocar a label de `Agent Queue` (`save_issue`) e registrar comentários de progresso, relatórios de review/QA e URLs de PR (`save_comment`) diretamente no Linear a cada passagem de bastão. Caso o acesso MCP esteja indisponível no ambiente, o agente deve informar explicitamente ao usuário o status e fila esperados.
 
 ## 6. Consulta Rápida
-Se tiver dúvidas sobre o processo completo (como draft releases e rc), consulte o documento oficial de arquitetura em `docs/ADR/PIC-1.md`.
+Se tiver dúvidas sobre o processo completo (como draft releases e rc), consulte `docs/ADR/PIC-1.md`, `docs/steering/memory.md` e `.agents/AGENTS.md`.
 
 
